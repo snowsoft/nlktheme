@@ -23,10 +23,11 @@ class CustomHtmlSection extends AbstractSection
     public function render(array $settings, array $blocks, array $data): string
     {
         $html = (string) ($settings['html'] ?? '');
-        if (function_exists('config') && config('theme.security.allow_raw_custom_html', false) === true) {
-            return $html;
+        $allowRaw = false;
+        if (function_exists('app') && app()->bound('config')) {
+            $allowRaw = config('theme.security.allow_raw_custom_html', false) === true;
         }
 
-        return SecurityHelper::sanitizeHtml($html);
+        return $allowRaw ? $html : SecurityHelper::sanitizeHtml($html);
     }
 }
