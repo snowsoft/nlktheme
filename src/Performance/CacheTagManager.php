@@ -130,12 +130,17 @@ class CacheTagManager
     public function getEpoch(string $namespace): int
     {
         $key = 'theme:epoch:' . $namespace;
-        $val = Cache::get($key);
-        if (is_numeric($val) && (int) $val > 0) {
-            return (int) $val;
+        try {
+            $val = Cache::get($key);
+            if (is_numeric($val) && (int) $val > 0) {
+                return (int) $val;
+            }
+            Cache::forever($key, 1);
+            return 1;
+        } catch (\Throwable $e) {
+            Log::debug('CacheTagManager getEpoch fail-open', ['error' => $e->getMessage()]);
+            return 1;
         }
-        Cache::forever($key, 1);
-        return 1;
     }
 
     /**
@@ -149,13 +154,13 @@ class CacheTagManager
             if (is_numeric($next) && (int) $next > 0) {
                 return (int) $next;
             }
+            $next = $this->getEpoch($namespace) + 1;
+            Cache::forever($key, $next);
+            return $next;
         } catch (\Throwable $e) {
-            Log::debug('CacheTagManager epoch increment fallback', ['error' => $e->getMessage()]);
+            Log::debug('CacheTagManager bumpEpoch fail-open', ['error' => $e->getMessage()]);
+            return 1;
         }
-
-        $next = $this->getEpoch($namespace) + 1;
-        Cache::forever($key, $next);
-        return $next;
     }
 
     /**
@@ -167,11 +172,16 @@ class CacheTagManager
     }
 
     /**
-     * Stores/retrieves a value under an O(1) epoch-versioned key.
+     * Stores/retrieves a value under an O(1) epoch-versioned key with fail-open resilience.
      */
     public function rememberEpoch(string $namespace, string $key, int $ttl, callable $callback): mixed
     {
-        return Cache::remember($this->versionedKey($namespace, $key), $ttl, $callback);
+        try {
+            return Cache::remember($this->versionedKey($namespace, $key), $ttl, $callback);
+        } catch (\Throwable $e) {
+            Log::debug('CacheTagManager rememberEpoch fail-open', ['error' => $e->getMessage()]);
+            return $callback();
+        }
     }
 
     // ─── Internal ─────────────────────────────────────────────────────────
