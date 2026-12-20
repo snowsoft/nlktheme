@@ -3,6 +3,7 @@
 namespace Nlk\Theme\FlexPage\Sections;
 
 use Nlk\Theme\FlexPage\AbstractSection;
+use Nlk\Theme\Security\SecurityHelper;
 
 class RichTextSection extends AbstractSection
 {
@@ -29,6 +30,10 @@ class RichTextSection extends AbstractSection
 
     public function render(array $settings, array $blocks, array $data): string
     {
+        if (isset($settings['content']) && is_string($settings['content'])) {
+            $settings['content'] = SecurityHelper::sanitizeHtml($settings['content']);
+        }
+
         return $this->renderView('rich-text', ['settings' => $settings]);
     }
 }

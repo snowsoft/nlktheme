@@ -5,6 +5,7 @@ namespace Nlk\Theme\FlexPage\DataAdapters;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
+use Nlk\Theme\Security\SecurityHelper;
 
 /**
  * REST API Adapter — calls external frontend-api service.
@@ -46,13 +47,26 @@ class ApiAdapter
             return [];
         }
 
-        $cacheKey = "theme:api:{$this->tenantId}:" . md5($endpoint . serialize($params));
+        $allowPrivate = function_exists('config')
+            ? (bool) config('theme.security.allow_private_api_hosts', false)
+            : false;
 
-        return Cache::remember($cacheKey, $this->cacheTtl, function () use ($endpoint, $params) {
+        $targetUrl = rtrim($this->baseUrl, '/') . '/' . ltrim($endpoint, '/');
+        if (!SecurityHelper::isSafeExternalUrl($targetUrl, $allowPrivate)) {
+            Log::warning('ThemeEngine API blocked unsafe URL (SSRF guard)', [
+                'endpoint' => $endpoint,
+                'tenant'   => $this->tenantId,
+            ]);
+            return [];
+        }
+
+        $cacheKey = "theme:api:{$this->tenantId}:" . hash('sha256', $endpoint . '|' . (json_encode($params) ?: ''));
+
+        return Cache::remember($cacheKey, $this->cacheTtl, function () use ($targetUrl, $endpoint, $params) {
             try {
                 $response = Http::timeout($this->timeout)
                     ->withHeaders($this->headers())
-                    ->get(rtrim($this->baseUrl, '/') . '/' . ltrim($endpoint, '/'), $params);
+                    ->get($targetUrl, $params);
 
                 if ($response->successful()) {
                     $body = $response->json();
@@ -91,7 +105,7 @@ class ApiAdapter
 
     public function fetchProduct(int|string $id): array
     {
-        return $this->get("v1/products/{$id}");
+        return $this->get('v1/products/' . rawurlencode((string) $id));
     }
 
     // ─── Private ─────────────────────────────────────────────────────────────

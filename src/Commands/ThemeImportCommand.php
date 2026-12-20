@@ -18,12 +18,29 @@ class ThemeImportCommand extends Command
         $file     = $this->argument('file');
         $tenantId = $this->option('tenant') ?? config('theme.default_tenant', 'default');
 
-        if (!file_exists($file)) {
-            $this->error("File not found: {$file}");
+        if (!is_file($file) || !is_readable($file)) {
+            $this->error("File not found or not readable: {$file}");
+            return Command::FAILURE;
+        }
+
+        $maxBytes = 5 * 1024 * 1024; // 5 MiB safety limit
+        $size = filesize($file);
+        if ($size === false || $size > $maxBytes) {
+            $this->error("Import file exceeds 5 MiB safety limit.");
             return Command::FAILURE;
         }
 
         $json = file_get_contents($file);
+        if ($json === false) {
+            $this->error("Failed to read file: {$file}");
+            return Command::FAILURE;
+        }
+
+        json_decode($json);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            $this->error("Invalid JSON payload: " . json_last_error_msg());
+            return Command::FAILURE;
+        }
 
         try {
             $page = $builder->importJson($json, $tenantId);

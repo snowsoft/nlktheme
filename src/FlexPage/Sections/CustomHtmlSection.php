@@ -3,6 +3,7 @@
 namespace Nlk\Theme\FlexPage\Sections;
 
 use Nlk\Theme\FlexPage\AbstractSection;
+use Nlk\Theme\Security\SecurityHelper;
 
 class CustomHtmlSection extends AbstractSection
 {
@@ -21,7 +22,11 @@ class CustomHtmlSection extends AbstractSection
 
     public function render(array $settings, array $blocks, array $data): string
     {
-        // Raw HTML — no view file needed
-        return $settings['html'] ?? '';
+        $html = (string) ($settings['html'] ?? '');
+        if (function_exists('config') && config('theme.security.allow_raw_custom_html', false) === true) {
+            return $html;
+        }
+
+        return SecurityHelper::sanitizeHtml($html);
     }
 }
